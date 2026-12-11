@@ -1,22 +1,28 @@
 import { Controller, Get, UseGuards, Request } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { Role } from '../users/entities/user.entity';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service';
 
 @Controller('profile')
-@UseGuards(JwtAuthGuard, RolesGuard) 
 export class ProfileController {
-  // Доступно любому авторизованному пользователю (без токена -> 401)
-  @Get()
-  getProfile(@Request() req) {
-    return req.user; // Содержит только { userId, email, role }
-  }
+  constructor(
+    private readonly activityLogsService: ActivityLogsService,
+  ) {}
 
-  // Доступно только роли admin (для роли user -> 403)
-  @Get('admin')
-  @Roles(Role.Admin)
-  getAdminData() {
-    return { message: 'Секретные данные администратора' };
+  @UseGuards(JwtAuthGuard)
+  @Get()
+  async getProfile(@Request() req) {
+    // Пишем событие в MongoDB с ID пользователя из PostgreSQL
+    await this.activityLogsService.create({
+      userId: req.user.userId || req.user.id,
+      action: 'VIEW_PROFILE',
+      level: 'INFO',
+      metadata: {
+        email: req.user.email,
+        role: req.user.role,
+        userAgent: req.headers['user-agent'],
+      },
+    });
+
+    return req.user;
   }
 }
